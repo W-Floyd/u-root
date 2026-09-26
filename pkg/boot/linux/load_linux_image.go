@@ -53,6 +53,48 @@ func sanitizeFDT(fdt *dt.FDT) (*dt.Node, error) {
 	return chosen, nil
 }
 
+func isMemoryNode(n *dt.Node) bool {
+	p, found := n.LookProperty("device_type")
+	if !found {
+		return false
+	}
+	t, err := p.AsString()
+	return err == nil && t == "memory"
+}
+
+// fixupMemory replaces the /memory nodes of a user-supplied FDT with those of
+// the running system, as a boot loader fills them in. A distribution DTB
+// describes the board, not how much RAM this unit has, and its /memory is
+// often a placeholder the boot loader is expected to overwrite.
+// runningFDT is where the running system's FDT is read from; a variable for tests.
+var runningFDT = "/sys/firmware/fdt"
+
+func fixupMemory(fdt *dt.FDT) {
+	running, err := dt.ReadFile(runningFDT)
+	if err != nil {
+		Debug("No running FDT, keeping the supplied /memory: %v", err)
+		return
+	}
+	var mem []*dt.Node
+	for _, n := range running.RootNode.Children {
+		if isMemoryNode(n) {
+			mem = append(mem, n)
+		}
+	}
+	if len(mem) == 0 {
+		Debug("Running FDT has no /memory, keeping the supplied one")
+		return
+	}
+	var children []*dt.Node
+	for _, n := range fdt.RootNode.Children {
+		if !isMemoryNode(n) {
+			children = append(children, n)
+		}
+	}
+	fdt.RootNode.Children = append(children, mem...)
+	Debug("Replaced /memory with the running system's %d node(s)", len(mem))
+}
+
 var ErrMemmapEmpty = errors.New("memory map is empty or contains no information about system RAM")
 
 func kexecLoadImage(kernel, ramfs *os.File, cmdline string, dtb io.ReaderAt, reservedRanges kexec.Ranges) (*kimage, error) {
@@ -62,6 +104,9 @@ func kexecLoadImage(kernel, ramfs *os.File, cmdline string, dtb io.ReaderAt, res
 	// implicitly fall back to some other FDT. Avoid the dt.LoadFDT API.
 	if dtb != nil {
 		fdt, err = dt.ReadFDT(io.NewSectionReader(dtb, 0, math.MaxInt64))
+		if err == nil {
+			fixupMemory(fdt)
+		}
 	} else {
 		fdt, err = dt.ReadFile("/sys/firmware/fdt")
 	}

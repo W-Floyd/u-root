@@ -397,3 +397,66 @@ func TestKexecLoadImage(t *testing.T) {
 		})
 	}
 }
+
+func TestFixupMemory(t *testing.T) {
+	memNode := func(name string, reg []byte) *dt.Node {
+		return dt.NewNode(name, dt.WithProperty(
+			dt.PropertyString("device_type", "memory"),
+			dt.Property{Name: "reg", Value: reg},
+		))
+	}
+	// Two ranges, as a boot loader writes them for this system.
+	liveReg := []byte{
+		0x0, 0x0, 0x0, 0x0, 0x40, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x3d, 0xd0, 0x0, 0x0,
+		0x0, 0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0xc0, 0x0, 0x0, 0x0,
+	}
+	// The distribution DTB's placeholder, size 0.
+	placeholderReg := make([]byte, 16)
+
+	running := &dt.FDT{RootNode: dt.NewNode("/", dt.WithChildren(
+		memNode("memory@40000000", liveReg),
+	))}
+	runningPath := filepath.Join(t.TempDir(), "fdt")
+	if err := os.WriteFile(runningPath, fdtBytes(t, running), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	saved := runningFDT
+	defer func() { runningFDT = saved }()
+
+	for _, tc := range []struct {
+		name       string
+		runningFDT string
+		wantReg    []byte
+	}{
+		{"running tree present", runningPath, liveReg},
+		{"no running tree", filepath.Join(t.TempDir(), "missing"), placeholderReg},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runningFDT = tc.runningFDT
+			supplied := &dt.FDT{RootNode: dt.NewNode("/", dt.WithChildren(
+				memNode("memory@80000000", placeholderReg),
+				dt.NewNode("chosen"),
+			))}
+
+			fixupMemory(supplied)
+
+			var mem []*dt.Node
+			for _, n := range supplied.RootNode.Children {
+				if isMemoryNode(n) {
+					mem = append(mem, n)
+				}
+			}
+			if len(mem) != 1 {
+				t.Fatalf("got %d memory nodes, want 1", len(mem))
+			}
+			p, _ := mem[0].LookProperty("reg")
+			if !bytes.Equal(p.Value, tc.wantReg) {
+				t.Errorf("got memory reg %x, want %x", p.Value, tc.wantReg)
+			}
+			if _, ok := supplied.NodeByName("chosen"); !ok {
+				t.Errorf("fixupMemory dropped a node that is not memory")
+			}
+		})
+	}
+}
