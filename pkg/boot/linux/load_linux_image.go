@@ -6,6 +6,7 @@ package linux
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -151,6 +152,21 @@ func kexecLoadImageMM(mm kexec.MemoryMap, kernel, ramfs *os.File, fdt *dt.FDT, c
 		return nil, fmt.Errorf("failed to get kernel contents: %w", err)
 	}
 	img.cleanup = append(img.cleanup, cleanup)
+
+	// kexec_load wants the raw Image, and distributions commonly install
+	// Image.gz (arm64 has no self-decompressing kernel). kexec-tools
+	// decompresses it the same way.
+	if bytes.HasPrefix(kernelBuf, []byte{0x1f, 0x8b}) {
+		zr, err := gzip.NewReader(bytes.NewReader(kernelBuf))
+		if err != nil {
+			return nil, fmt.Errorf("gunzip kernel: %w", err)
+		}
+		kernelBuf, err = io.ReadAll(zr)
+		if err != nil {
+			return nil, fmt.Errorf("gunzip kernel: %w", err)
+		}
+		Debug("Decompressed a gzip kernel to %#x bytes", len(kernelBuf))
+	}
 
 	kImage, err := image.ParseFromBytes(kernelBuf)
 	if err != nil {
