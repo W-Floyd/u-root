@@ -44,6 +44,31 @@ func TestMemoryMapFromFDT(t *testing.T) {
 			nil,
 		},
 		{
+			"one memory node with two ranges",
+			&dt.FDT{
+				RootNode: &dt.Node{
+					Name: "/",
+					Children: []*dt.Node{
+						{
+							Name: "memory@40000000",
+							Properties: []dt.Property{
+								{Name: "device_type", Value: append([]byte("memory"), 0)},
+								{Name: "reg", Value: []byte{
+									0x0, 0x0, 0x0, 0x0, 0x40, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x3d, 0xd0, 0x0, 0x0,
+									0x0, 0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0xc0, 0x0, 0x0, 0x0,
+								}},
+							},
+						},
+					},
+				},
+			},
+			MemoryMap{
+				TypedRange{Range{Start: uintptr(0x40000000), Size: 0x3dd00000}, "System RAM"},
+				TypedRange{Range{Start: uintptr(0x80000000), Size: 0xc0000000}, "System RAM"},
+			},
+			nil,
+		},
+		{
 			"add system memory ok",
 			&dt.FDT{
 				RootNode: &dt.Node{

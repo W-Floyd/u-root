@@ -477,3 +477,52 @@ func TestAsRegion(t *testing.T) {
 		})
 	}
 }
+
+func TestAsRegions(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		value   []byte
+		want    []Region
+		wantErr error
+	}{
+		{
+			name:    "empty",
+			value:   []byte{},
+			wantErr: ErrPropertyRegionInvalid,
+		},
+		{
+			name:    "not a whole pair",
+			value:   make([]byte, 24),
+			wantErr: ErrPropertyRegionInvalid,
+		},
+		{
+			name: "one pair",
+			value: []byte{
+				0x0, 0x0, 0x0, 0x0, 0x40, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x3d, 0xd0, 0x0, 0x0,
+			},
+			want: []Region{{Start: 0x40000000, Size: 0x3dd00000}},
+		},
+		{
+			name: "two pairs",
+			value: []byte{
+				0x0, 0x0, 0x0, 0x0, 0x40, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x3d, 0xd0, 0x0, 0x0,
+				0x0, 0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0xc0, 0x0, 0x0, 0x0,
+			},
+			want: []Region{
+				{Start: 0x40000000, Size: 0x3dd00000},
+				{Start: 0x80000000, Size: 0xc0000000},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &Property{Name: "reg", Value: tc.value}
+			got, err := p.AsRegions()
+			if !errors.Is(err, tc.wantErr) {
+				t.Errorf("p.AsRegions() returned error %v, want error %v", err, tc.wantErr)
+			}
+			if err == nil && !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got regions %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

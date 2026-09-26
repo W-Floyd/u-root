@@ -394,6 +394,28 @@ func (p *Property) AsRegion() (*Region, error) {
 	return &Region{Start: start, Size: size}, nil
 }
 
+// AsRegions converts the property to a list of Regions, for a reg property
+// that carries more than one (start, size) pair. Like AsRegion, it assumes
+// #address-cells and #size-cells are both 2.
+func (p *Property) AsRegions() ([]Region, error) {
+	if len(p.Value) == 0 || len(p.Value)%16 != 0 {
+		return nil, ErrPropertyRegionInvalid
+	}
+	var regions []Region
+	b := bytes.NewBuffer(p.Value)
+	for b.Len() > 0 {
+		var r Region
+		if err := binary.Read(b, binary.BigEndian, &r.Start); err != nil {
+			return nil, err
+		}
+		if err := binary.Read(b, binary.BigEndian, &r.Size); err != nil {
+			return nil, err
+		}
+		regions = append(regions, r)
+	}
+	return regions, nil
+}
+
 // AsString converts the property to the Go string type. The trailing null
 // character is stripped.
 func (p *Property) AsString() (string, error) {

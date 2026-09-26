@@ -154,14 +154,16 @@ func MemoryMapFromFDT(fdt *dt.FDT) (MemoryMap, error) {
 		}
 		p, found = n.LookProperty("reg")
 		if found {
-			r, err := p.AsRegion()
+			rs, err := p.AsRegions()
 			if err != nil {
 				return err
 			}
-			mm = append(mm, TypedRange{
-				Range: Range{Start: uintptr(r.Start), Size: uint(r.Size)},
-				Type:  RangeRAM,
-			})
+			for _, r := range rs {
+				mm = append(mm, TypedRange{
+					Range: Range{Start: uintptr(r.Start), Size: uint(r.Size)},
+					Type:  RangeRAM,
+				})
+			}
 		}
 		return nil
 	}
@@ -173,15 +175,16 @@ func MemoryMapFromFDT(fdt *dt.FDT) (MemoryMap, error) {
 	reserveMemory := func(n *dt.Node) error {
 		p, found := n.LookProperty("reg")
 		if found {
-			r, err := p.AsRegion()
+			rs, err := p.AsRegions()
 			if err != nil {
 				return err
 			}
-
-			mm.Insert(TypedRange{
-				Range: Range{Start: uintptr(r.Start), Size: uint(r.Size)},
-				Type:  RangeReserved,
-			})
+			for _, r := range rs {
+				mm.Insert(TypedRange{
+					Range: Range{Start: uintptr(r.Start), Size: uint(r.Size)},
+					Type:  RangeReserved,
+				})
+			}
 		}
 		return nil
 	}
