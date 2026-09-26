@@ -191,6 +191,22 @@ func GenerateCatDummyInitrd(t *testing.T, initrds ...string) string {
 func TestLoadLinuxImage(t *testing.T) {
 	testDir := t.TempDir()
 
+	// Where kexec_load hands the DTB to the next kernel, it is not also
+	// appended to the initrd; elsewhere it is.
+	dtbAppended := !(&LinuxImage{DTB: strings.NewReader("")}).dtbViaKexecLoad()
+	wantDTBInitrd := func(name, initrd string) *os.File {
+		if dtbAppended {
+			if initrd == "" {
+				return setupTestFile(t, filepath.Join(testDir, name), "testdtb")
+			}
+			return setupTestFile(t, filepath.Join(testDir, name), GenerateCatDummyInitrd(t, initrd, "testdtb"))
+		}
+		if initrd == "" {
+			return nil
+		}
+		return setupTestFile(t, filepath.Join(testDir, name), initrd)
+	}
+
 	for _, tt := range []struct {
 		name       string
 		li         *LinuxImage
@@ -221,24 +237,24 @@ func TestLoadLinuxImage(t *testing.T) {
 			wantInitrd: setupTestFile(t, filepath.Join(testDir, "basic_happy_case_w_initrd_initramfs"), "testinitrd"),
 		},
 		{
-			name: "empty initrd, with DTB present", // Expect DTB appended to loaded initrd.
+			name: "empty initrd, with DTB present", // DTB appended to loaded initrd unless kexec_load passes it.
 			li: &LinuxImage{
 				Kernel: strings.NewReader("testkernel"),
 				Initrd: nil,
 				DTB:    strings.NewReader("testdtb"),
 			},
 			wantKernel: setupTestFile(t, filepath.Join(testDir, "empty_inird_w_dtb_present_bzImage"), "testkernel"),
-			wantInitrd: setupTestFile(t, filepath.Join(testDir, "empty_inird_w_dtb_present_initramfs"), "testdtb"),
+			wantInitrd: wantDTBInitrd("empty_inird_w_dtb_present_initramfs", ""),
 		},
 		{
-			name: "non-empty initrd, with DTB present", // Expect DTB appended to loaded initrd.
+			name: "non-empty initrd, with DTB present", // DTB appended to loaded initrd unless kexec_load passes it.
 			li: &LinuxImage{
 				Kernel: strings.NewReader("testkernel"),
 				Initrd: strings.NewReader("testinitrd"),
 				DTB:    strings.NewReader("testdtb"),
 			},
 			wantKernel: setupTestFile(t, filepath.Join(testDir, "non_empty_inird_w_dtb_present_bzImage"), "testkernel"),
-			wantInitrd: setupTestFile(t, filepath.Join(testDir, "non_empty_inird_w_dtb_present_initramfs"), GenerateCatDummyInitrd(t, "testinitrd", "testdtb")),
+			wantInitrd: wantDTBInitrd("non_empty_inird_w_dtb_present_initramfs", "testinitrd"),
 		},
 		{
 			name: "oringnal kernel and initrd are files, skip copying",
@@ -274,6 +290,9 @@ func TestLoadLinuxImage(t *testing.T) {
 			}
 			// Initrd, if present, is opened as read only, and contents match that from original LinuxImage.
 			// OR original initrd, with DTB appended.
+			if tt.wantInitrd == nil && gotInitrd != nil {
+				t.Errorf("got initrd %s, want none", gotInitrd.Name())
+			}
 			if tt.li.Initrd != nil {
 				checkReadOnly(t, gotInitrd)
 				// If src is a read-only *os.File on tmpfs, should skip copying.

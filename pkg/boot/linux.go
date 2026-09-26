@@ -197,6 +197,15 @@ func (li *LinuxImage) Edit(f func(cmdline string) string) {
 	li.Cmdline = f(li.Cmdline)
 }
 
+// dtbViaKexecLoad reports whether the image's device tree goes to the next
+// kernel through kexec_load. kexec_file_load has no device tree argument: on
+// arm64 the next kernel would get the running kernel's own tree, and an FDT
+// a boot config names (an extlinux "fdt" line) would be silently dropped. On
+// arm64 and riscv64 u-root's own loader places the tree, so use it there.
+func (li *LinuxImage) dtbViaKexecLoad() bool {
+	return li.DTB != nil && (runtime.GOARCH == "arm64" || runtime.GOARCH == "riscv64")
+}
+
 func (li *LinuxImage) loadImage(loadOpts *loadOptions) (*os.File, *os.File, error) {
 	if li.Kernel == nil {
 		return nil, nil, errNilKernel
@@ -217,8 +226,10 @@ func (li *LinuxImage) loadImage(loadOpts *loadOptions) (*os.File, *os.File, erro
 		return nil, nil, err
 	}
 
-	// Append device-tree file to the end of initrd.
-	if li.DTB != nil {
+	// Append device-tree file to the end of initrd, unless kexec_load hands
+	// it to the next kernel properly: then a copy here only corrupts the
+	// initramfs ("Initramfs unpacking failed: invalid magic").
+	if li.DTB != nil && !li.dtbViaKexecLoad() {
 		if li.Initrd != nil {
 			li.Initrd = CatInitrds(li.Initrd, li.DTB)
 		} else {
@@ -263,7 +274,7 @@ func (li *LinuxImage) Load(opts ...LoadOption) error {
 	if !loadOpts.callKexecLoad {
 		return nil
 	}
-	if li.LoadSyscall {
+	if li.LoadSyscall || li.dtbViaKexecLoad() {
 		return linux.KexecLoad(k, i, li.Cmdline, li.DTB, li.ReservedRanges)
 	}
 	return kexec.FileLoad(k, i, li.Cmdline)
