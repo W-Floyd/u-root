@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/unix"
 )
@@ -87,6 +88,9 @@ func Mount(dev, path, fsType, data string, flags uintptr, opts ...func() error) 
 		}
 	}
 
+	if flags&unix.MS_RDONLY != 0 {
+		data = readOnlyData(fsType, data)
+	}
 	if err := unix.Mount(dev, path, fsType, flags, data); err != nil {
 		return nil, &os.PathError{
 			Op:   "mount",
@@ -101,6 +105,37 @@ func Mount(dev, path, fsType, data string, flags uintptr, opts ...func() error) 
 		Data:   data,
 		Flags:  flags,
 	}, nil
+}
+
+// readOnlyData adds to a read-only mount's data what keeps the file system
+// from writing. A read-only mount of a journaling file system that was not
+// cleanly unmounted still replays its journal or log, which writes to the
+// device: ext4 unless noload, f2fs and xfs unless norecovery, btrfs unless
+// rescue=nologreplay. u-root mounts read-only to look, as when localboot
+// probes every partition on a machine for boot entries, and a partition
+// another OS is not done with must come out of that as it went in. The
+// cost: what such a mount shows lacks the changes still in the journal.
+func readOnlyData(fsType, data string) string {
+	var opt string
+	switch fsType {
+	case "ext3", "ext4":
+		opt = "noload"
+	case "f2fs", "xfs":
+		opt = "norecovery"
+	case "btrfs":
+		opt = "rescue=nologreplay"
+	default:
+		return data
+	}
+	for _, o := range strings.Split(data, ",") {
+		if o == opt {
+			return data
+		}
+	}
+	if data == "" {
+		return opt
+	}
+	return data + "," + opt
 }
 
 // TryMount tries to mount a device on the given mountpoint, trying in order
