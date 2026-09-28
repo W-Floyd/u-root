@@ -13,6 +13,8 @@ import (
 func quiet() {
 }
 
+func quietBoot() bool { return false }
+
 func osInitGo() *initCmds {
 	// TOOD: get kernel command line.
 	uinitArgs := libinit.WithArguments()

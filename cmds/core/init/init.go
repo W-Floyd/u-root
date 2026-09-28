@@ -46,13 +46,20 @@ func main() {
 		libinit.RedirectOutputToConsoles()
 	}
 
-	log.Printf("Welcome to u-root!")
-	fmt.Println(`                              _`)
-	fmt.Println(`   _   _      _ __ ___   ___ | |_`)
-	fmt.Println(`  | | | |____| '__/ _ \ / _ \| __|`)
-	fmt.Println(`  | |_| |____| | | (_) | (_) | |_`)
-	fmt.Println(`   \__,_|    |_|  \___/ \___/ \__|`)
-	fmt.Println()
+	// A quiet boot ("quiet" on the kernel command line) draws nothing on
+	// the console: no banner, init's own log in the kernel log instead,
+	// and the console log level left as the command line set it. What is
+	// on the screen until the uinit draws is the boot loader's splash.
+	quietBoot := quietBoot()
+	if !quietBoot {
+		log.Printf("Welcome to u-root!")
+		fmt.Println(`                              _`)
+		fmt.Println(`   _   _      _ __ ___   ___ | |_`)
+		fmt.Println(`  | | | |____| '__/ _ \ / _ \| __|`)
+		fmt.Println(`  | |_| |____| | | (_) | (_) | |_`)
+		fmt.Println(`   \__,_|    |_|  \___/ \___/ \__|`)
+		fmt.Println()
+	}
 
 	log.SetPrefix("init: ")
 
@@ -63,7 +70,9 @@ func main() {
 	// Before entering an interactive shell, decrease the loglevel because
 	// spamming non-critical logs onto the shell frustrates users. The logs
 	// are still accessible through kernel logs buffers (on most kernels).
-	quiet()
+	if !quietBoot {
+		quiet()
+	}
 
 	libinit.NetInit()
 

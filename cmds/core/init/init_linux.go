@@ -5,6 +5,7 @@
 package main
 
 import (
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -25,6 +26,20 @@ func quiet() {
 			log.Printf("Could not set log level: %v", err)
 		}
 	}
+}
+
+// quietBoot reports whether the kernel command line asks for a quiet boot,
+// and if so sends init's log to the kernel log, where dmesg still has it.
+func quietBoot() bool {
+	if !cmdline.ContainsFlag("quiet") {
+		return false
+	}
+	if kmsg, err := os.OpenFile("/dev/kmsg", os.O_WRONLY, 0); err == nil {
+		log.SetOutput(kmsg)
+	} else {
+		log.SetOutput(io.Discard)
+	}
+	return true
 }
 
 func osInitGo() *initCmds {
