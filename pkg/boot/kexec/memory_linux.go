@@ -648,6 +648,22 @@ func (m *Memory) AddKexecSegment(d []byte) (Range, error) {
 	return r, nil
 }
 
+// AddKexecSegmentTop adds d to a new kexec segment as high as it fits in the
+// free RAM range that contains addr. It returns false, adding nothing, when
+// no free range contains addr or d does not fit in it.
+func (m *Memory) AddKexecSegmentTop(d []byte, addr uintptr) (Range, bool) {
+	sz := align.UpPage(uint(len(d)))
+	for _, free := range m.AvailableRAM() {
+		if !free.Contains(addr) || free.Size < sz {
+			continue
+		}
+		r := Range{Start: uintptr(align.DownPage(uint(free.End()) - sz)), Size: uint(len(d))}
+		m.Segments.Insert(NewSegment(d, r))
+		return r, true
+	}
+	return Range{}, false
+}
+
 // AddKexecSegmentExplicit adds d to a new kexec segment, but allows asking
 // for extra space, secifying alignment size, and setting text_offset.
 func (m *Memory) AddKexecSegmentExplicit(d []byte, sz, offset, alignSizeBytes uint) (Range, error) {

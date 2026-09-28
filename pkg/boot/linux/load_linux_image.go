@@ -212,9 +212,17 @@ func kexecLoadImageMM(mm kexec.MemoryMap, kernel, ramfs *os.File, fdt *dt.FDT, c
 		// must reside entirely within a 1 GB aligned physical memory
 		// window of up to 32 GB in size that fully covers the kernel
 		// Image as well." (arm64/booting.rst)
-		ramfsRange, err := kmem.AddKexecSegment(ramfsBuf)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %w", errInitramfsSegmentFailed, err)
+		//
+		// It goes at the top of the free RAM above the kernel, where
+		// Qualcomm's ABL puts it, not straight after the Image: a 5.15
+		// GKI kernel handed a multi-megabyte initramfs right after its
+		// image_size hangs before running its init.
+		ramfsRange, ok := kmem.AddKexecSegmentTop(ramfsBuf, kernelRange.End())
+		if !ok {
+			ramfsRange, err = kmem.AddKexecSegment(ramfsBuf)
+			if err != nil {
+				return nil, fmt.Errorf("%w: %w", errInitramfsSegmentFailed, err)
+			}
 		}
 		Debug("Added %d byte initramfs at %s", len(ramfsBuf), ramfsRange)
 

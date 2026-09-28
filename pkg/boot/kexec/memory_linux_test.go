@@ -7,6 +7,7 @@ package kexec
 import (
 	"errors"
 	"fmt"
+	"os"
 	"reflect"
 	"slices"
 	"testing"
@@ -520,6 +521,38 @@ func TestFindSpace(t *testing.T) {
 				t.Errorf("%s.FindSpace(%#x) = %v, want %v", tt.rs, tt.size, err, tt.err)
 			}
 		})
+	}
+}
+
+func TestAddKexecSegmentTop(t *testing.T) {
+	page := uintptr(os.Getpagesize())
+	var mem Memory
+	mem.Phys = MemoryMap{
+		TypedRange{Range: Range{Start: 0, Size: uint(16 * page)}, Type: RangeRAM},
+		TypedRange{Range: Range{Start: 32 * page, Size: uint(16 * page)}, Type: RangeRAM},
+	}
+	// A kernel in the first range, as AddKexecSegmentExplicit would put it.
+	mem.Segments.Insert(NewSegment(make([]byte, 4*page), Range{Start: 0, Size: uint(4 * page)}))
+
+	d := make([]byte, page+5)
+	got, ok := mem.AddKexecSegmentTop(d, 4*page)
+	want := Range{Start: 14 * page, Size: uint(len(d))}
+	if !ok || got != want {
+		t.Errorf("AddKexecSegmentTop(%#x bytes, %#x) = %s, %t, want %s, true", len(d), 4*page, got, ok, want)
+	}
+
+	// Too big for the free range above the kernel: nothing added.
+	n := len(mem.Segments)
+	if got, ok := mem.AddKexecSegmentTop(make([]byte, 16*page), 4*page); ok {
+		t.Errorf("AddKexecSegmentTop(too big) = %s, true, want false", got)
+	}
+	if len(mem.Segments) != n {
+		t.Errorf("AddKexecSegmentTop(too big) added a segment")
+	}
+
+	// No free range holds the address.
+	if got, ok := mem.AddKexecSegmentTop(d, 20*page); ok {
+		t.Errorf("AddKexecSegmentTop(outside RAM) = %s, true, want false", got)
 	}
 }
 

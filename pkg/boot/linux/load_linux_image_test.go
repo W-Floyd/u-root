@@ -170,23 +170,24 @@ func TestKexecLoadImage(t *testing.T) {
 					)),
 				)),
 			}),
-			entry: 0x102000,
+			entry: 0x101000,
 			segments: kexec.Segments{
-				kexec.NewSegment([]byte("ramfs"), kexec.Range{Start: 0x100000, Size: 0x1000}),
+				// The initramfs goes at the top of the RAM above the
+				// kernel, and ends where its data does.
 				kexec.NewSegment(fdtBytes(t, &dt.FDT{RootNode: dt.NewNode("/", dt.WithChildren(
 					dt.NewNode("chosen", dt.WithProperty(
-						dt.PropertyU64("linux,initrd-start", 0x100000),
-						// TODO: should this actually be 0x100005?
-						dt.PropertyU64("linux,initrd-end", 0x101000),
+						dt.PropertyU64("linux,initrd-start", 0xfff000),
+						dt.PropertyU64("linux,initrd-end", 0xfff005),
 						dt.PropertyString("bootargs", "foobar"),
 					)),
 					dt.NewNode("test memory", dt.WithProperty(
 						dt.PropertyString("device_type", "memory"),
 						dt.PropertyRegion("reg", 0x100000, 0xf00000),
 					)),
-				))}), kexec.Range{Start: 0x101000, Size: 0x1000}),
-				kexec.NewSegment(trampoline(0x200000, 0x101000), kexec.Range{Start: 0x102000, Size: 0x1000}),
+				))}), kexec.Range{Start: 0x100000, Size: 0x1000}),
+				kexec.NewSegment(trampoline(0x200000, 0x100000), kexec.Range{Start: 0x101000, Size: 0x1000}),
 				kexec.NewSegment(readFile(t, "../image/testdata/Image"), kexec.Range{Start: 0x200000, Size: 0xa00000}),
+				kexec.NewSegment([]byte("ramfs"), kexec.Range{Start: 0xfff000, Size: 0x5}),
 			},
 		},
 		{
